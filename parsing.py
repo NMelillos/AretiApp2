@@ -11,6 +11,7 @@ from cnb_import import CNBParseError, is_cnb, parse_cnb
 from comerica_checks import ComericaChecksError, parse_checks_only
 from comerica_balances import withdrawals_only_balance
 from citi_refund import CitiSourceError, verified_refund
+from sapphire_balance_metadata import SapphireSourceError
 
 from utils import extract_beneficiary, infer_transaction_type, normalize_description, simplify_merchant
 
@@ -1176,6 +1177,9 @@ def extract_statement_balance(uploaded_file, file_name=""):
                 return normal[1]
         if is_cnb(text):
             return parse_cnb(pages, pdf.metadata).attrs['statement_balance']
+        if 'chase.com/cardhelp' in pages[0].lower() and 'SAPPHIRE' in re.sub(r'[^A-Z0-9]','',pages[0].upper()):
+            from sapphire_balance_metadata import parse_pages
+            return parse_pages(pages).attrs['statement_balance']
         if "Bank of Cyprus" in text or "BankOfCyprus" in text or "BCYPCY2N" in text:
             from boc_import import parse_pages
             balance = parse_pages(pdf.pages, pages)[1]
@@ -1611,6 +1615,9 @@ def parse_pdf(uploaded_file):
                 text = "\n".join(pages)
                 text_upper = text.upper()
                 text_compact = re.sub(r"[^A-Z0-9]", "", text_upper)
+                if 'chase.com/cardhelp' in pages[0].lower() and 'SAPPHIRE' in re.sub(r'[^A-Z0-9]','',pages[0].upper()):
+                    from sapphire_balance_metadata import parse_pages
+                    return parse_pages(pages)
                 if is_greek_revolut(text):
                     from hashlib import sha256
                     from revolut_sections import from_document
@@ -1717,7 +1724,7 @@ def parse_pdf(uploaded_file):
                     diagnostics["completed_rows"] = len(frame)
                     frame.attrs["parse_diagnostics"] = diagnostics
                 return frame
-        except (GreekRevolutError, FifthThirdParseError, RevolutBusinessParseError, SafraParseError, CNBParseError, ComericaChecksError, BOCParseError, CitiSourceError):
+        except (SapphireSourceError, GreekRevolutError, FifthThirdParseError, RevolutBusinessParseError, SafraParseError, CNBParseError, ComericaChecksError, BOCParseError, CitiSourceError):
             raise
         except Exception:
             rows = []

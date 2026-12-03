@@ -40,8 +40,22 @@ def parse_cnb(pages, metadata):
     end = datetime.strptime(unique(r"^This statement: ([A-Za-z]+ \d{1,2}, \d{4})\b"), "%B %d, %Y").date()
     prior = datetime.strptime(unique(r"^Last statement: ([A-Za-z]+ \d{1,2}, \d{4})\b"), "%B %d, %Y").date()
     start = prior + timedelta(days=1)
-    if start > end or (start.year, start.month) != (end.year, end.month):
+    if start > end:
         fail()
+
+    def movement_date(month, day):
+        # A printed month/day must identify exactly one date in the source period.
+        candidates = []
+        for year in range(start.year, end.year + 1):
+            try:
+                when = datetime(year, int(month), int(day)).date()
+            except ValueError:
+                continue
+            if start <= when <= end:
+                candidates.append(when)
+        if len(candidates) != 1:
+            fail()
+        return candidates[0]
     money = r"(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}"
 
     def amount(value):
@@ -73,6 +87,7 @@ def parse_cnb(pages, metadata):
         "OTHER CREDITS": (r"Other credits", r"\+", 1),
         "CHECKS PAID": (r"Debits Checks paid", "-", -1),
         "ELECTRONIC DEBITS": (r"Electronic db", "-", -1),
+        "OTHER DEBITS": (r"Other debits", "-", -1),
     }
     expected = {}
     for section, (label, sign, direction) in labels.items():
@@ -86,14 +101,9 @@ def parse_cnb(pages, metadata):
             expected[section] = (int(count), amount(total))
             if (int(count) == 0) != (amount(total) == 0):
                 fail()
-    for label, sign in ((r"Other debits", "-"),):
-        found = re.findall(rf"{label}\s*\((\d+)\) {sign} ({money})$", text, re.MULTILINE)
-        if not found and (no_activity or (zero_debits and label == 'Other debits')):
-            continue
-        if len(found) != 1 or int(found[0][0]) != 0 or amount(found[0][1]) != 0:
-            fail()
     headers = {'DEPOSITS':'Date Description Reference Credits',
                'OTHER CREDITS':'Date Description Reference Credits',
+               'OTHER DEBITS':'Date Description Reference Debits',
                'ELECTRONIC CREDITS':'Date Description Credits',
                'ELECTRONIC DEBITS':'Date Description Debits'}
     if no_activity and (debits != 0 or any(count or total for count, total in expected.values())):
@@ -157,19 +167,17 @@ def parse_cnb(pages, metadata):
                 line = pending + ' ' + line
                 pending = None
             match = re.fullmatch(rf"(\d{{1,2}})-(\d{{1,2}}) (.+) ({money})",line)
-            if not match and state in ('ELECTRONIC CREDITS', 'ELECTRONIC DEBITS'):
+            if not match and state in ('ELECTRONIC CREDITS', 'ELECTRONIC DEBITS', 'OTHER DEBITS'):
                 partial = re.fullmatch(r"(\d{1,2})-(\d{1,2}) ([A-Za-z].+)", line)
                 if partial and not re.search(rf"{money}|[+$]", partial[3]):
-                    when = datetime(end.year, int(partial[1]), int(partial[2])).date()
-                    if not start <= when <= end:
-                        fail()
+                    movement_date(partial[1], partial[2])
                     pending = line
                     continue
             if not match:
                 fail()
             movements = [match.groups()]
         for month, day, description, value in movements:
-            when = datetime(end.year,int(month),int(day)).date()
+            when = movement_date(month, day)
             if not start <= when <= end or re.search(r"[+-]\s*$",description):
                 fail()
             if state == 'DEPOSITS' and not re.search(r"\s\d{8}$",description):

@@ -388,7 +388,11 @@ def _specific_history_hint(description, indexes):
 
 def classify_transactions(df, memory_df, taxonomy=None):
     from utils import normalize_description, simplify_merchant, extract_beneficiary, infer_transaction_type
-    from classification_evidence import history_index, history_match, taxonomy_index, taxonomy_match
+    from classification_evidence import history_index, history_match, taxonomy_index, taxonomy_match, exact_evidence_index, exact_evidence
+    contexts = memory_df.attrs.get('approved_contexts', ())
+    memory_df = memory_df.copy(deep=False)
+    # Do not let pandas copy the batch context index into every iterated Series.
+    memory_df.attrs = {}
     # Some validated source frames (notably Greek wallets) carry source fields
     # only. Derive classifier inputs on a copy; never change source movements.
     df = df.copy()
@@ -407,6 +411,7 @@ def classify_transactions(df, memory_df, taxonomy=None):
         taxonomy = pd.DataFrame({'category': get_categories(), 'subcategory': ''})
     categories = taxonomy.category.dropna().unique().tolist()
     token_index = history_index(memory_df, categories)
+    exact_evidence_indexes = exact_evidence_index(memory_df, contexts)
     label_index = taxonomy_index(taxonomy)
     category_lookup = _category_lookup(categories)
     (
@@ -433,7 +438,11 @@ def classify_transactions(df, memory_df, taxonomy=None):
         transaction_type = row.get("transaction_type", "")
         amount = row.get("Amount", row.get("amount", 0))
 
-        exact = exact_index.get(str(normalized), None)
+        exact, exact_ambiguous = exact_evidence(row, exact_evidence_indexes)
+        if exact_ambiguous:
+            suggestions.append(dict(suggested_category=_fallback_category(categories), suggested_subcategory='',
+                match_type='new', matched_reference='Conflicting approved memory; review required', confidence=0.0))
+            continue
         exact_category = active_category(exact.get("category", "")) if exact else ""
         if exact and exact_category:
             suggestions.append({

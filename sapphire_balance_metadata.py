@@ -7,14 +7,18 @@ from io import BytesIO
 import json,re
 
 SOURCE='Sapphire Chase source liability summary'
+
+class SapphireSourceError(ValueError):
+ pass
 def compact(value):return re.sub(r'[^A-Z0-9]','',str(value or '').upper())
 def recognized(content):
  import pdfplumber
  with pdfplumber.open(BytesIO(content)) as doc:text=doc.pages[0].extract_text() or ''
  return 'chase.com/cardhelp' in text.lower() and 'SAPPHIRE' in compact(text)
-def source(content):
+def source(content, pages=None):
  import pdfplumber
- with pdfplumber.open(BytesIO(content)) as doc:pages=[p.extract_text() or '' for p in doc.pages]
+ if pages is None:
+  with pdfplumber.open(BytesIO(content)) as doc:pages=[p.extract_text() or '' for p in doc.pages]
  text='\n'.join(pages);first=pages[0]
  if not ('chase.com/cardhelp' in first.lower() and 'CARDMEMBER SERVICE' in first and 'SAPPHIRE' in compact(first)):
   raise ValueError('Source is not a verified Sapphire statement.')
@@ -30,7 +34,10 @@ def source(content):
  if not summary:raise ValueError('Sapphire Account Summary is missing.')
  block='Previous Balance'+summary[1];v={}
  for label in ('Previous Balance','Payment, Credits','Purchases','Cash Advances','Balance Transfers','Fees Charged','Interest Charged','New Balance'):
-  found=re.findall(re.escape(label)+r'\s+([+-]?)\$(\d[\d,]*\.\d{2})',block)
+  # Some native Chase PDFs insert a grave-accent glyph inside this label.
+  # Accept that label spelling only; never repair or infer financial digits.
+  pattern=r'B`?alance Transfers' if label=='Balance Transfers' else re.escape(label)
+  found=re.findall(pattern+r'\s+([+-]?)\$(\d[\d,]*\.\d{2})',block)
   if len(found)!=1:raise ValueError('Sapphire summary is incomplete or ambiguous.')
   sign,amount=found[0];v[label]=Decimal(amount.replace(',',''))*(-1 if sign=='-' else 1)
  charges=sum((v[k] for k in ('Purchases','Cash Advances','Balance Transfers','Fees Charged')),Decimal(0))
@@ -41,7 +48,7 @@ def source(content):
   if len(found)!=1:raise ValueError('Sapphire coupon/interest detail is missing or ambiguous.')
   sign,amount=found[0]
   if Decimal(amount.replace(',',''))*(-1 if sign=='-' else 1)!=expected:raise ValueError('Sapphire coupon/interest detail conflicts with its summary.')
- repeated_value(r'^New Balance:\s*([+-]?)\$(\d[\d,]*\.\d{2})\s*$',v['New Balance'])
+ repeated_value(r'\bNew Balance:\s*([+-]?)\$(\d[\d,]*\.\d{2})\s*$',v['New Balance'])
  interest_total=r'^TOTAL INTEREST FOR THIS PERIOD\s*([+-]?)\$(\d[\d,]*\.\d{2})\s*$'
  if v['Interest Charged'] or re.search(interest_total,text,re.M):
   repeated_value(interest_total,v['Interest Charged'])
@@ -50,6 +57,60 @@ def source(content):
  return dict(source=SOURCE,bank='Sapphire Chase',account_number=number,currency='USD',period_start=start,period_end=end,
              opening_balance=v['Previous Balance'],money_in=v['Payment, Credits'],money_out=charges+v['Interest Charged'],source_activity_out=charges,
              closing_balance=v['New Balance'],source_interest=v['Interest Charged'],source_purchases=v['Purchases'],source_text=first)
+
+def bind_summary(frame, pages):
+ """Bind the strict source summary to the existing five-row/activity policy."""
+ try:
+  balance=source(None,pages)
+  validate_activity(frame,balance)
+ except (ValueError,ArithmeticError) as error:
+  raise SapphireSourceError(str(error)) from error
+ frame.attrs['sapphire_source']=dict(balance)
+ frame.attrs['sapphire_movements']=tuple((str(r.Date),r.Description,Decimal(str(r.Amount))) for r in frame.itertuples())
+ frame.attrs['statement_balance']=dict(balance)
+ return frame
+
+def parse_pages(pages):
+ """Recognized Sapphire failures must never fall through to generic/OCR rows."""
+ from parsing import _frame_from_pdf_rows, _parse_credit_card_pdf_text
+ try:
+  return bind_summary(_frame_from_pdf_rows(_parse_credit_card_pdf_text('\n'.join(pages))),pages)
+ except SapphireSourceError:
+  raise
+ except Exception as error:
+  raise SapphireSourceError('Sapphire source could not be validated; no rows imported.') from error
+
+def validate_activity(frame,balance):
+ if frame.empty or any(not balance['period_start']<=str(r.Date)<=balance['period_end'] for r in frame.itertuples()):
+  raise SapphireSourceError('Sapphire source activity is incomplete.')
+ amounts=[Decimal(str(a)) for a in frame.Amount]
+ if any(not a.is_finite() for a in amounts):raise SapphireSourceError('Invalid Sapphire amount.')
+ incoming=sum((a for a in amounts if a>0),Decimal(0))
+ outgoing=-sum((a for a in amounts if a<0),Decimal(0))
+ if incoming!=-balance['money_in'] or outgoing!=balance['source_activity_out']:
+  raise SapphireSourceError('Sapphire source transactions differ from the summary.')
+ if -balance['opening_balance']+incoming-outgoing-balance['source_interest']!=-balance['closing_balance']:
+  raise SapphireSourceError('Signed Sapphire liability does not reconcile.')
+
+def validate_preview(frame,balance,account,accounts):
+ proof=frame.attrs.get('sapphire_source')
+ if not proof or any(balance.get(k)!=proof[k] for k in proof):
+  raise SapphireSourceError('Sapphire source summary changed; reload the source.')
+ validate_activity(frame,proof)
+ movements=tuple((str(r.Date),r.Description,Decimal(str(r.Amount))) for r in frame.itertuples())
+ if movements!=frame.attrs.get('sapphire_movements'):
+  raise SapphireSourceError('Sapphire source movements changed.')
+ matches=[a for a in accounts.to_dict('records') if compact(a['bank'])=='SAPPHIRECHASE'
+          and re.sub(r'\D','',str(a['account_number']))==proof['account_number'] and a['currency']=='USD'
+          and compact(a['account_name']) in compact(proof['source_text'])]
+ if len(matches)!=1 or any(str(account.get(k,''))!=str(matches[0].get(k,'')) for k in ('account_name','bank','account_number','currency')):
+  raise SapphireSourceError('Exactly one source-proven Sapphire USD account is required; account association must be confirmed.')
+ if account.get('id') is not None and account['id']!=matches[0]['id']:
+  raise SapphireSourceError('Sapphire Setup identity changed.')
+ for key in ('account_name','bank','account_number','currency'):
+  if key in frame and not frame[key].eq(matches[0][key]).all():
+   raise SapphireSourceError('Sapphire transaction account differs from its source.')
+ return matches[0]
 def prepare(db,content,filename):
  from parsing import parse_pdf
  balance=source(content);frame=parse_pdf(BytesIO(content))
@@ -95,8 +156,13 @@ def validated_report_summary(row):
   for line in str(row.get('notes') or '').splitlines():
    try:event=json.loads(line)
    except (ValueError,TypeError):continue
-   if not isinstance(event,dict) or event.get('action')!='source-verified Sapphire balances only':continue
-   if event.get('source_hash')!=digest or event.get('transaction_changes')!=0:return None
+   if not isinstance(event,dict):continue
+   if event.get('action')=='source-verified Sapphire balances only':
+    if event.get('transaction_changes')!=0:return None
+   elif event.get('action')=='source-verified Sapphire statement':
+    if event.get('transaction_count')!=row['source_rows']:return None
+   else:continue
+   if event.get('source_hash')!=digest:return None
    interest=Decimal(str(event.get('source_interest')))
    if not interest.is_finite() or interest!=interest.quantize(Decimal('.01')) or not 0<=interest<=charges:return None
    evidence.append(interest)

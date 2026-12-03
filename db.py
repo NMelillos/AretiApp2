@@ -1344,6 +1344,17 @@ def get_memory():
             FROM transaction_memory
             ORDER BY times_seen DESC, last_seen DESC
         """, conn)
+        # Memory has no account columns. Recover context only from reviewed,
+        # matching historical pairs, without backfilling or changing either table.
+        contexts = pd.read_sql_query("""
+            SELECT DISTINCT m.id, t.account_name, t.bank, t.account_number, t.currency,
+                   CASE WHEN t.amount>0 THEN 1 WHEN t.amount<0 THEN -1 ELSE 0 END AS direction
+            FROM transaction_memory m JOIN classified_transactions t
+              ON t.normalized_description=m.normalized_description AND t.category=m.category
+             AND COALESCE(t.subcategory,'')=COALESCE(m.subcategory,'')
+            WHERE t.reviewed=1 AND t.split_parent_id IS NULL
+        """, conn)
+        df.attrs['approved_contexts'] = contexts.to_dict('records')
     finally:
         conn.close()
     return df
@@ -2207,6 +2218,9 @@ def apply_account_and_rates(df, account):
 
     rate_lookup = _load_rate_lookup()
     accounts = get_accounts()
+    if df.attrs.get('sapphire_source'):
+        from sapphire_balance_metadata import validate_preview
+        validate_preview(df, df.attrs['statement_balance'], account, accounts)
     safra_accounts = _safra_page_accounts(df, accounts)
     cnb_selected = None
     if "statement_currency_source" in df and df.statement_currency_source.eq("CNB statement").any():

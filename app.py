@@ -5662,11 +5662,16 @@ if page == "Import":
                 st.dataframe(preview_sections(classified, accounts), use_container_width=True, hide_index=True)
             elif balance_has_values(balance_info):
                 currency = balance_info.get("currency") or selected_account.get("currency", "")
+                display_balance = dict(balance_info)
+                if classified.attrs.get('sapphire_source'):
+                    # Source liability storage is unchanged; invert once for the cardholder preview.
+                    for field in ('opening_balance', 'closing_balance', 'money_in'):
+                        display_balance[field] = -balance_info[field] if balance_info[field] else balance_info[field]
                 render_summary_strip([
-                    ("Opening balance", display_money(balance_info.get("opening_balance"), currency)),
-                    ("Money in", display_money(balance_info.get("money_in"), currency)),
-                    ("Money out", display_money(balance_info.get("money_out"), currency)),
-                    ("Closing balance", display_money(balance_info.get("closing_balance"), currency)),
+                    ("Opening balance", display_money(display_balance.get("opening_balance"), currency)),
+                    ("Money in", display_money(display_balance.get("money_in"), currency)),
+                    ("Money out", display_money(display_balance.get("money_out"), currency)),
+                    ("Closing balance", display_money(display_balance.get("closing_balance"), currency)),
                 ])
                 balance_preview = pd.DataFrame([{
                     "Bank": selected_account.get("bank", "") or balance_info.get("bank", ""),

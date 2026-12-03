@@ -1,5 +1,6 @@
 """Read-only batch indexes for distinctive history and existing taxonomy labels."""
 import re
+from decimal import Decimal
 
 
 NOISE = set('account atm auth bank card cash commission credit debit fee fees from to '
@@ -67,3 +68,44 @@ def taxonomy_match(description, index):
     score = max(score for score, _ in matches)
     pairs = {pair for rank, pair in matches if rank == score}
     return (next(iter(pairs)), False) if len(pairs) == 1 else (None, True)
+
+
+def exact_key(value):
+    return ' '.join(str(value or '').casefold().split())
+
+
+def account_context(row):
+    fields = tuple(exact_key(row.get(k)) for k in ('account_name','bank','account_number','currency'))
+    if not all(fields):
+        return None
+    direction = row.get('direction')
+    if direction is None:
+        amount = Decimal(str(row.get('Amount', row.get('amount', 0))))
+        direction = (amount > 0) - (amount < 0)
+    return fields + (int(direction),)
+
+
+def exact_evidence_index(memory, contexts=()):
+    """Index all pairs, not the most frequent pair; scoped evidence is reviewed."""
+    global_pairs, scoped_pairs, by_id = {}, {}, {}
+    for row in memory.to_dict('records'):
+        key = exact_key(row.get('normalized_description'))
+        pair = (str(row.get('category') or '').strip(), str(row.get('subcategory') or '').strip())
+        if not key or not pair[0]:
+            continue
+        global_pairs.setdefault(key, {}).setdefault(pair, row)
+        by_id[row.get('id')] = (key, pair, row)
+    for evidence in contexts:
+        item = by_id.get(evidence.get('id'))
+        context = account_context(evidence)
+        if item and context:
+            key, pair, row = item
+            scoped_pairs.setdefault((key,context), {}).setdefault(pair,row)
+    return global_pairs, scoped_pairs
+
+
+def exact_evidence(row, indexes):
+    key = exact_key(row.get('normalized_description'))
+    global_pairs, scoped_pairs = indexes
+    pairs = scoped_pairs.get((key,account_context(row))) or global_pairs.get(key, {})
+    return (next(iter(pairs.values())) if len(pairs)==1 else None), len(pairs)>1

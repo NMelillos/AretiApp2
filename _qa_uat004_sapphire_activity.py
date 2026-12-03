@@ -54,7 +54,11 @@ class GeneralActivityTests(old.SapphireTests):
   owner='OTHER SYNTHETIC OWNER' if other_account else 'TIMUR BEKMAMBETOV'
   replacements={'09/28/26':'10/28/26','10/27/26':'11/27/26','4147202716389513':number,'9513':number[-4:],'TIMUR BEKMAMBETOV':owner}
   for old_text,new_text in replacements.items():texts=[t.replace(old_text,new_text) for t in texts]
-  f=parsing.parse_pdf(BytesIO(raw));f['Date']=f['Date'].str.replace('2026-10-','2026-11-',regex=False)
+  # Generate the future activity from its synthetic source, including the new
+  # validated summary/row contract; do not mutate a previously bound frame.
+  texts=[re.sub(r'(?m)^10/(\d{2}) ',r'11/\1 ',t) for t in texts]
+  f=parsing._frame_from_pdf_rows(parsing._parse_credit_card_pdf_text('\n'.join(texts)))
+  sapphire.bind_summary(f,texts)
   content=('synthetic supported future Sapphire '+number).encode();digest=hashlib.sha256(content).hexdigest()
   account=dict(account_name=owner,bank='Sapphire Chase',account_number=number,currency='USD',rate_type='USD/USD')
   from contextlib import closing

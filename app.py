@@ -5667,17 +5667,38 @@ if page == "Import":
                 st.dataframe(preview_sections(classified, accounts), use_container_width=True, hide_index=True)
             elif balance_has_values(balance_info):
                 currency = balance_info.get("currency") or selected_account.get("currency", "")
-                display_balance = dict(balance_info)
                 if classified.attrs.get('sapphire_source'):
-                    # Source liability storage is unchanged; invert once for the cardholder preview.
-                    for field in ('opening_balance', 'closing_balance', 'money_in'):
-                        display_balance[field] = -balance_info[field] if balance_info[field] else balance_info[field]
-                render_summary_strip([
-                    ("Opening balance", display_money(display_balance.get("opening_balance"), currency)),
-                    ("Money in", display_money(display_balance.get("money_in"), currency)),
-                    ("Money out", display_money(display_balance.get("money_out"), currency)),
-                    ("Closing balance", display_money(display_balance.get("closing_balance"), currency)),
-                ])
+                    from sapphire_balance_metadata import reconciliation, validate_preview
+                    validate_preview(classified, balance_info, selected_account, accounts)
+                    check = reconciliation(classified, balance_info)
+                    render_summary_strip([
+                        ("Opening balance", display_money(check['opening'], currency)),
+                        ("Money in", display_money(check['money_in'], currency)),
+                        ("Money out (transactions)", display_money(check['money_out'], currency)),
+                        ("Interest adjustment", display_money(check['adjustment'], currency)),
+                    ])
+                    render_summary_strip([
+                        ("Calculated closing", display_money(check['calculated_closing'], currency)),
+                        ("Statement closing", display_money(check['statement_closing'], currency)),
+                        ("Reconciliation difference", display_money(check['difference'], currency)),
+                        ("Total outflow (including interest)", display_money(check['total_out'], currency)),
+                    ])
+                    st.caption(
+                        f"Signed reconciliation: {check['opening']:,.2f} + ({check['money_in']:,.2f}) "
+                        f"+ ({check['money_out']:,.2f}) + ({check['adjustment']:,.2f}) "
+                        f"= {check['calculated_closing']:,.2f} {currency}."
+                    )
+                    for date, description, amount in check['interest_details']:
+                        st.caption(f"Source interest: {date} — {description} — {amount:,.2f} {currency}. "
+                                   "Included once as an adjustment; not an additional transaction row.")
+                    st.success("Reconciliation verified: calculated closing matches the statement exactly.")
+                else:
+                    render_summary_strip([
+                        ("Opening balance", display_money(balance_info.get("opening_balance"), currency)),
+                        ("Money in", display_money(balance_info.get("money_in"), currency)),
+                        ("Money out", display_money(balance_info.get("money_out"), currency)),
+                        ("Closing balance", display_money(balance_info.get("closing_balance"), currency)),
+                    ])
                 balance_preview = pd.DataFrame([{
                     "Bank": selected_account.get("bank", "") or balance_info.get("bank", ""),
                     "Account": selected_account.get("account_name", ""),

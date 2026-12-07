@@ -54,9 +54,30 @@ def source(content, pages=None):
   repeated_value(interest_total,v['Interest Charged'])
  elif re.search(r'^INTEREST CHARGED\s*$|^\d{2}/\d{2}[^\n]*INTEREST',text,re.M):
   raise ValueError('Sapphire zero-interest summary conflicts with activity.')
+ # Interest remains source metadata under the existing import policy. Prove its
+ # actual dated lines, rather than inventing an adjustment from a residual.
+ interest_details=[]
+ blocks=re.findall(r'^INTEREST CHARGED\s*\n(.*?)^TOTAL INTEREST FOR THIS PERIOD[^\n]*$',text,re.M|re.S)
+ if v['Interest Charged'] or blocks:
+  if len(blocks)!=1:raise ValueError('Sapphire dated interest detail is missing or ambiguous.')
+  for line in blocks[0].splitlines():
+   if not line.strip():continue
+   detail=re.fullmatch(r'(\d{2}/\d{2})\s+([^\n]*INTEREST[^\n]*?)\s+\$?(\d[\d,]*\.\d{2})',line.strip())
+   if not detail:raise ValueError('Unsupported Sapphire interest detail.')
+   dates=[]
+   for year in range(int(start[:4]),int(end[:4])+1):
+    try:date=datetime.strptime(f'{year}/{detail[1]}','%Y/%m/%d').date().isoformat()
+    except ValueError:continue
+    if start<=date<=end:dates.append(date)
+   if len(dates)!=1:raise ValueError('Sapphire interest date is outside its statement period.')
+   interest_details.append((dates[0],detail[2].strip(),Decimal(detail[3].replace(',',''))))
+  if (not interest_details or len(set(interest_details))!=len(interest_details)
+      or sum((d[2] for d in interest_details),Decimal(0))!=v['Interest Charged']):
+   raise ValueError('Sapphire dated interest differs from its summary.')
  return dict(source=SOURCE,bank='Sapphire Chase',account_number=number,currency='USD',period_start=start,period_end=end,
              opening_balance=v['Previous Balance'],money_in=v['Payment, Credits'],money_out=charges+v['Interest Charged'],source_activity_out=charges,
-             closing_balance=v['New Balance'],source_interest=v['Interest Charged'],source_purchases=v['Purchases'],source_text=first)
+             closing_balance=v['New Balance'],source_interest=v['Interest Charged'],source_purchases=v['Purchases'],source_text=first,
+             source_interest_details=tuple(interest_details))
 
 def bind_summary(frame, pages):
  """Bind the strict source summary to the existing five-row/activity policy."""
@@ -80,17 +101,35 @@ def parse_pages(pages):
  except Exception as error:
   raise SapphireSourceError('Sapphire source could not be validated; no rows imported.') from error
 
-def validate_activity(frame,balance):
+def reconciliation(frame,balance):
+ """Independent signed preview calculation; never derive interest from a gap."""
  if frame.empty or any(not balance['period_start']<=str(r.Date)<=balance['period_end'] for r in frame.itertuples()):
   raise SapphireSourceError('Sapphire source activity is incomplete.')
  amounts=[Decimal(str(a)) for a in frame.Amount]
  if any(not a.is_finite() for a in amounts):raise SapphireSourceError('Invalid Sapphire amount.')
  incoming=sum((a for a in amounts if a>0),Decimal(0))
- outgoing=-sum((a for a in amounts if a<0),Decimal(0))
- if incoming!=-balance['money_in'] or outgoing!=balance['source_activity_out']:
+ outgoing=sum((a for a in amounts if a<0),Decimal(0))
+ values=[Decimal(str(balance[k])) for k in ('opening_balance','closing_balance','money_in','money_out','source_activity_out','source_interest')]
+ if any(not a.is_finite() or a!=a.quantize(Decimal('.01')) for a in amounts+values):
+  raise SapphireSourceError('Invalid Sapphire monetary precision.')
+ opening,closing,credits,total_out,activity_out,interest=values
+ details=balance.get('source_interest_details')
+ if (details is None or any(not balance['period_start']<=d[0]<=balance['period_end'] for d in details)
+     or sum((d[2] for d in details),Decimal(0))!=interest
+     or interest<0 or activity_out<0 or total_out!=activity_out+interest):
+  raise SapphireSourceError('Sapphire source interest is not independently explained.')
+ if incoming!=-credits or -outgoing!=activity_out:
   raise SapphireSourceError('Sapphire source transactions differ from the summary.')
- if -balance['opening_balance']+incoming-outgoing-balance['source_interest']!=-balance['closing_balance']:
+ calculated=-opening+incoming+outgoing-interest
+ difference=calculated-(-closing)
+ if difference:
   raise SapphireSourceError('Signed Sapphire liability does not reconcile.')
+ return dict(opening=-opening,money_in=incoming,money_out=outgoing,adjustment=-interest,
+             calculated_closing=calculated,statement_closing=-closing,difference=difference,
+             total_out=outgoing-interest,interest_details=details)
+
+def validate_activity(frame,balance):
+ reconciliation(frame,balance)
 
 def validate_preview(frame,balance,account,accounts):
  proof=frame.attrs.get('sapphire_source')

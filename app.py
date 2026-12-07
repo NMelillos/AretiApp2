@@ -5542,6 +5542,11 @@ if page == "Import":
                 if parsed.attrs.get("revolut_source_account"):
                     from revolut_account_context import effective_account
                     selected_account = effective_account(parsed, balance_info, selected_account)
+                if (parsed.attrs.get('sapphire_source') and
+                        statement_account_digits != selected_account_digits):
+                    from sapphire_association import render as render_sapphire_association
+                    render_sapphire_association(st, parsed, selected_account, accounts,
+                                               st.session_state.get('login_user', ''))
                 parsed = apply_account_and_rates(parsed, selected_account)
                 if balance_info.get('source') == 'Citi validated cardholder summary':
                     from citi_card_summary import validate as validate_citi_card

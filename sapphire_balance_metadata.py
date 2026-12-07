@@ -103,6 +103,10 @@ def validate_preview(frame,balance,account,accounts):
  matches=[a for a in accounts.to_dict('records') if compact(a['bank'])=='SAPPHIRECHASE'
           and re.sub(r'\D','',str(a['account_number']))==proof['account_number'] and a['currency']=='USD'
           and compact(a['account_name']) in compact(proof['source_text'])]
+ if not matches:
+  from sapphire_association import validate
+  validate(frame,proof,account,accounts)
+  matches=[account]
  if len(matches)!=1 or any(str(account.get(k,''))!=str(matches[0].get(k,'')) for k in ('account_name','bank','account_number','currency')):
   raise SapphireSourceError('Exactly one source-proven Sapphire USD account is required; account association must be confirmed.')
  if account.get('id') is not None and account['id']!=matches[0]['id']:

@@ -21,6 +21,8 @@ def commit_statement(db, frame, name, fingerprint, balance, account):
     if frame.attrs.get('sapphire_source'):
         from sapphire_balance_metadata import validate_preview
         sapphire_account = validate_preview(frame, balance, account, db.get_accounts())
+        if frame.attrs.get('sapphire_association') and fingerprint != frame.attrs.get('sapphire_document_hash'):
+            raise ValueError('Sapphire document identity changed; reload the source.')
     if frame.attrs.get("revolut_source_account"):
         from revolut_account_context import effective_account
         account = effective_account(frame, balance, account)
@@ -85,6 +87,10 @@ def commit_statement(db, frame, name, fingerprint, balance, account):
                 raise ValueError('Sapphire Setup changed; reload the source.')
             balance['notes'] = json.dumps(dict(action='source-verified Sapphire statement',source_hash=fingerprint,
                 source_interest=str(balance['source_interest']),transaction_count=len(frame)))
+            if frame.attrs.get('sapphire_association'):
+                from sapphire_association import validate
+                consent = validate(frame, frame.attrs['sapphire_source'], account, db.get_accounts())
+                balance['notes'] += '\n' + json.dumps(dict(action='confirmed Sapphire statement association', **consent))
         if balance.get('source') == 'Citi validated cardholder summary':
             from citi_card_summary import validate
             validate(frame, balance, account, conn)

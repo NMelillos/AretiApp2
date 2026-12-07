@@ -1617,7 +1617,11 @@ def parse_pdf(uploaded_file):
                 text_compact = re.sub(r"[^A-Z0-9]", "", text_upper)
                 if 'chase.com/cardhelp' in pages[0].lower() and 'SAPPHIRE' in re.sub(r'[^A-Z0-9]','',pages[0].upper()):
                     from sapphire_balance_metadata import parse_pages
-                    return parse_pages(pages)
+                    from hashlib import sha256
+                    frame = parse_pages(pages)
+                    uploaded_file.seek(0)
+                    frame.attrs['sapphire_document_hash'] = sha256(uploaded_file.read()).hexdigest()
+                    return frame
                 if is_greek_revolut(text):
                     from hashlib import sha256
                     from revolut_sections import from_document

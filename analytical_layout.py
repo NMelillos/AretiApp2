@@ -34,12 +34,12 @@ def columns(st, widths, *, ai=False, full=True):
     expressions = state.setdefault("expressions", column_expressions(widths))
     if not state["ready"]:
         first = expressions[0]
-        original_label = f"calc(0.8 * {first} - 8px)" if ai else first
+        original_label = f"calc(0.8 * {first} - 8px)" if ai or full else first
         # Administration: 86.70px text + 12px padding/border + 1.30px tolerance.
         label = f"max(100px, {original_label})"
         state["label"] = label
         state["original_label"] = original_label
-        state["ai_track"] = f"calc({first} - {original_label} - 16px)" if ai else None
+        state["ai_track"] = f"calc({first} - {original_label} - 16px)" if ai or full else None
         state["ready"] = True
         st.markdown(f"""<style>
         /* Reserve the horizontal scrollbar's clearance, not inter-row spacing. */

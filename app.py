@@ -3400,7 +3400,7 @@ def _render_executive_click_rows(
             ),
             ("average", "Average", 1, lambda row: _money(row["average"])),
         ])
-    first_col_width = 1.95 if show_all_months and ai_prompts is not None else 1.75 if show_all_months else 1.55
+    first_col_width = 1.95 if show_all_months else 1.55
     widths = [first_col_width] + [width for _, _, width, _ in base_defs] + [1 for _ in display_months] + [
         width for _, _, width, _, _ in tail_defs
     ]

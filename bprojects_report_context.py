@@ -23,7 +23,7 @@ def report_links(connection):
     try:
         cur.execute('SELECT id,account_name,bank,account_number,currency FROM account_list')
         accounts = [r for r in cur.fetchall() if compact(r[2]) in ('REVOLUT','REVOLUTBANK','REVOLUTBANKUAB') and compact(r[3]) == NUMBER]
-        if len(accounts) != 1 or accounts[0][:3] != (968,'B-Projects Limited','Revolut') or str(accounts[0][4] or '').strip():
+        if len(accounts) != 1 or accounts[0][1:3] != ('B-Projects Limited','Revolut') or str(accounts[0][4] or '').strip():
             return []
         cur.execute("SELECT bank,account_name,account_number,currency,statement_hash,period_start,period_end,opening_balance,money_in,money_out,closing_balance,source FROM statement_balances WHERE REPLACE(account_number,' ','')=?", (NUMBER,))
         balances = [r for r in cur.fetchall() if compact(r[0]) in ('REVOLUT','REVOLUTBANK','REVOLUTBANKUAB') and compact(r[2]) == NUMBER]
@@ -46,7 +46,7 @@ def report_links(connection):
             return []
         cur.execute('SELECT transaction_count FROM statement_imports WHERE statement_hash=?', (SOURCE_HASH,))
         history = cur.fetchall()
-        return [(968, 'EUR')] if len(history) == 1 and history[0][0] == 8 else []
+        return [(accounts[0][0], 'EUR')] if len(history) == 1 and history[0][0] == 8 else []
     except (ValueError, TypeError, ArithmeticError):
         return []
     finally:

@@ -26,7 +26,7 @@ class IncomeLabelTests(unittest.TestCase):
         self.assertEqual(group.weights,income.weights)
         self.assertIn('minmax(2.5rem,','\n'.join(group.styles))
         self.assertIn('minmax(2.5rem,','\n'.join(income.styles))
-        self.assertNotIn(INCOME,'\n'.join(surface('executive_income_charity',False,False).styles))
+        self.assertIn(INCOME,'\n'.join(surface('executive_income_charity',False,False).styles))
         self.assertFalse(layout.active())
 
     def test_characterisation_app_calculations_labels_and_both_report_routes_unchanged(self):

@@ -34,14 +34,14 @@ def columns(st, widths, *, ai=False, full=True):
     expressions = state.setdefault("expressions", column_expressions(widths))
     if not state["ready"]:
         first = expressions[0]
-        original_label = f"calc(0.8 * {first} - 8px)" if ai or full else first
+        original_label = f"calc(0.8 * {first} - 8px)"
         # Administration: 86.70px text + 12px padding/border + 1.30px tolerance.
         label = f"max(100px, {original_label})"
         state["label"] = label
         state["original_label"] = original_label
-        state["ai_track"] = f"calc({first} - {original_label} - 16px)" if ai or full else None
+        state["ai_track"] = f"calc({first} - {original_label} - 16px)"
         state["ready"] = True
-        income_label = f', {scope} [class*="st-key-executive_income_charity_"]:not([class*="st-key-executive_income_charity_category_"]):not([class*="st-key-executive_income_charity_subcategory_"])' if full else ''
+        income_label = f', {scope} [class*="st-key-executive_income_charity_"]:not([class*="st-key-executive_income_charity_category_"]):not([class*="st-key-executive_income_charity_subcategory_"])'
         st.markdown(f"""<style>
         /* Reserve the horizontal scrollbar's clearance, not inter-row spacing. */
         {scope} {{ container-type: inline-size; overflow-x: auto; max-width: {'none' if full else '1120px'}; padding-bottom: 18px; }}

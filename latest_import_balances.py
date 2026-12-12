@@ -576,14 +576,16 @@ def print_document(rows, total, warnings, generated_at=None):
     body_parts = []
     for row in rows:
         body_parts.append('<tr>' + ''.join(
-            f'<td class="{"fresh" if fresh_closing(row[column], generated_at) else "stale"}">{cell(row[column])}</td>'
+            f'<td class="status-attention" title="{escape(str(row[column]),quote=True)}">{cell(row[column])}</td>'
+            if row['Status'] in ('NO IMPORT','INCOMPLETE') and (column=='Status' or str(row[column])=='NOT AVAILABLE')
+            else f'<td class="{"fresh" if fresh_closing(row[column], generated_at) else "stale"}">{cell(row[column])}</td>'
             if column == 'Statement end date'
             else f'<td title="{escape(str(row[column]),quote=True)}"' + (' style="color:#000000"' if column in ('Transaction Import Date', 'Balance Import Date') else '') + f'>{cell(row[column], row["Currency"] if column in ("Opening balance", "Closing balance", "Credits / money in", "Debits / money out") else "USD")}</td>' for column in COLUMNS) + '</tr>')
     body = ''.join(body_parts)
     from balance_report_sections import partition,totals,grand_total
     amounts=totals(rows);parts={id(row):part for row,part in zip(rows,body_parts)}
     def total_row(label,value):
-        return '<tr class="total"><th colspan="9" style="text-align:right">'+label+'</th><td style="text-align:right">'+('NOT AVAILABLE' if value is None else cell(value))+'</td><td colspan="6"></td></tr>'
+        return '<tr class="total"><th colspan="9" style="text-align:right">'+label+'</th><td'+(' class="status-attention"' if value is None and any(r['Status'] in ('NO IMPORT','INCOMPLETE') for r in rows) else '')+' style="text-align:right">'+('NOT AVAILABLE' if value is None else cell(value))+'</td><td colspan="6"></td></tr>'
     grand=grand_total(rows)
     sections=''.join('<h2>'+name+'</h2><table><thead><tr>'+headings+'</tr></thead><tbody>'+''.join(parts[id(row)] for row in group)+'</tbody><tfoot>'+total_row(name+' USD Total (PARTIAL TOTAL USD)',amounts[name])+(total_row('Grand Total',grand) if name=='Debts' else '')+('<tr><td colspan="16">Grand Total withheld: current Setup USD coverage is incomplete. Partial section sums are not a final total.</td></tr>' if name=='Debts' and grand is None else '')+'</tfoot></table>' for name,group in partition(rows).items())
     warning_html = ''.join(f'<li>{escape(warning)}</li>' for warning in warnings)
@@ -602,6 +604,7 @@ th, td {{ padding: 7px 5px; border-bottom: 1px solid #ccd4df; vertical-align: to
 th {{ background: #eaf0f6; font-size: 10px; }}
 .fresh {{ color: #146b36; font-weight: bold; }}
 .stale {{ color: #b42318; font-weight: bold; }}
+.status-attention {{ color: #b42318; }}
 td:nth-child(7), td:nth-child(8), td:nth-child(10) {{ text-align: right; }}
 tr {{ break-inside: avoid; }} thead {{ display: table-header-group; }}
 .total {{ font-size: 15px; font-weight: bold; border-top: 2px solid #182638; padding-top: 12px; }}
@@ -699,7 +702,7 @@ body.balances-screen td:nth-child(1),body.balances-screen td:nth-child(2),body.b
     grand=re.search(r'>Grand Total</th><td[^>]*>(.*?)</td>',document)
     summary=''
     if grand:
-        summary='<div class="grand-summary">Grand Total: '+grand[1]+(' — current Setup USD coverage is incomplete.' if grand[1]=='NOT AVAILABLE' else ' USD')+'</div>'
+        summary='<div class="grand-summary">Grand Total: '+('<span class="status-attention">'+grand[1]+'</span>' if grand[1]=='NOT AVAILABLE' and 'class="status-attention"' in document else grand[1])+(' — current Setup USD coverage is incomplete.' if grand[1]=='NOT AVAILABLE' else ' USD')+'</div>'
     if rows is not None:
         from balance_report_sections import totals, eligible, section
         excluded=[row for row in rows if not eligible(row,section(row))]
@@ -711,8 +714,8 @@ body.balances-screen td:nth-child(1),body.balances-screen td:nth-child(2),body.b
         label='Grand Total (available balances only)'
         note=f'Excludes {missing} accounts with no current imported balance.'
         if other:note+=f' Also excludes {other} accounts without eligible USD balances.'
-        summary='<div class="grand-summary">'+label+': '+value+'<br><span style="font-weight:normal">'+note+'</span></div>'
-        document=re.sub(r'>Grand Total</th><td([^>]*)>.*?</td>',lambda match:'>'+label+'</th><td'+match[1]+'>'+value+'</td>',document)
+        summary='<div class="grand-summary">'+label+': '+('<span class="status-attention">'+value+'</span>' if value=='NOT AVAILABLE' and missing else value)+'<br><span style="font-weight:normal">'+note+'</span></div>'
+        document=re.sub(r'>Grand Total</th><td([^>]*)>.*?</td>',lambda match:'>'+label+'</th><td'+(match[1].replace(' class="status-attention"','') if value!='NOT AVAILABLE' else match[1])+'>'+value+'</td>',document)
         document=re.sub(r'<tr><td colspan="16">Grand Total withheld:.*?</td></tr>','',document)
     def heading(match):
         words=match[1].split(' ');split=(len(words)+1)//2

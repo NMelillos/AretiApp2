@@ -1,5 +1,6 @@
 """Executive balance list using the existing latest/approved-monthly-FX snapshot."""
 from html import escape
+import re
 from financial_decimal import optional_decimal, exact_sum, cents
 from latest_import_balances import snapshot, fresh_closing
 from datetime import date, datetime
@@ -34,13 +35,15 @@ def compact_model(rows,section_name='Deposits'):
             currency=str(row.get('Currency') or ''),closing=native,usd=usd,
             bank=str(row.get('Bank') or ''),import_date=str(row.get('Transaction Import Date') or '—'),
             balance_import_date=str(row.get('Balance Import Date') or '—'),
-            account_number=str(row.get('Account number') or ''),closing_date=str(row.get('Statement end date') or '')))
+            account_number=str(row.get('Account number') or ''),closing_date=str(row.get('Statement end date') or ''),
+            status=str(row.get('Status') or '')))
     return visible,exact_sum(included),missing_rate,unverified
 
 
 def _section_html(rows, generated_at=None,section_name='Deposits',grand=None,show_grand=False,available_footer=None):
     generated_at=generated_at or datetime.now(ZoneInfo('Europe/Nicosia'))
     visible,total,_,_=compact_model(rows,section_name)
+    attention=any(row.get('Status') in ('NO IMPORT','INCOMPLETE') for row in rows)
     def money(value):
         if value is None:return '—'
         return format(cents(value),',.2f')
@@ -58,15 +61,16 @@ def _section_html(rows, generated_at=None,section_name='Deposits',grand=None,sho
             if index in (3,4):style+='color:#000000;'
             if index==5:style+='color:'+('#146b36' if fresh_closing(value,generated_at) else '#b42318')+';'
             if index>=7:style+='text-align:right;'
+            if index>=7 and row['status'] in ('NO IMPORT','INCOMPLETE') and value=='—':style+='color:#b42318;'
             table+='<td title="'+escape(str(value),quote=True)+'" style="'+style+'">'+escape(str(value))+'</td>'
         table+='</tr>'
     table+='</tbody><tfoot><tr><th colspan="8" style="padding:2px;text-align:right;white-space:nowrap">'+section_name.upper()+' USD TOTAL</th><th style="padding:2px;text-align:right;white-space:nowrap">'+format(total,',.2f')+'</th></tr>'
     if show_grand:
-        table+='<tr><th colspan="8" style="padding:2px;text-align:right">Grand Total</th><th style="padding:2px;text-align:right">'+('NOT AVAILABLE' if grand is None else format(grand,',.2f'))+'</th></tr>'
+        table+='<tr><th colspan="8" style="padding:2px;text-align:right">Grand Total</th><th style="padding:2px;text-align:right;'+('color:#b42318;' if attention and grand is None else '')+'">'+('NOT AVAILABLE' if grand is None else format(grand,',.2f'))+'</th></tr>'
         if grand is None:table+='<tr><td colspan="9">Grand Total withheld: current Setup USD coverage is incomplete. Partial section sums are not a final total.</td></tr>'
     if available_footer is not None:
         value,note=available_footer
-        table+='<tr><th colspan="8" style="padding:2px;text-align:right;white-space:nowrap">Grand Total (available balances only)</th><th style="padding:2px;text-align:right;white-space:nowrap">'+value+'</th></tr>'
+        table+='<tr><th colspan="8" style="padding:2px;text-align:right;white-space:nowrap">Grand Total (available balances only)</th><th style="padding:2px;text-align:right;white-space:nowrap;'+('color:#b42318;' if attention and value=='NOT AVAILABLE' else '')+'">'+value+'</th></tr>'
     table+='</tfoot></table></div>'
     if available_footer is not None:table+='<div>'+note+'</div>'
     return table
@@ -88,6 +92,11 @@ def compact_html(rows,generated_at=None,*,third_available_total=False):
         if other:note+=f' Also excludes {other} accounts without eligible USD balances.'
         available_footer=(value,note)
     document=''.join('<h3 style="margin:3px 0;font-size:11px;line-height:1.1">'+name+'</h3>'+_section_html(group,generated_at,name,grand,name=='Debts' and not third_available_total,available_footer if name=='Debts' else None) for name,group in partition(rows).items())
+    if any(row.get('Status') in ('NO IMPORT','INCOMPLETE') for row in rows):
+        # The Grand Total footer belongs to both sections, including an empty
+        # Debts table when the unavailable account is in Deposits.
+        document=re.sub(r'(<th\b[^>]*style=")([^"]*)(">NOT AVAILABLE</th>)',
+                        lambda match:match[1]+match[2]+('' if 'color:#b42318' in match[2] else 'color:#b42318;')+match[3],document)
     return align_balance_tables(document)
 
 

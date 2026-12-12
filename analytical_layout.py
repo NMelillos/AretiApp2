@@ -39,6 +39,7 @@ def columns(st, widths, *, ai=False, full=True):
         label = f"max(100px, {original_label})"
         state["label"] = label
         state["original_label"] = original_label
+        state["ai_track"] = f"calc({first} - {original_label} - 16px)" if ai else None
         state["ready"] = True
         st.markdown(f"""<style>
         /* Reserve the horizontal scrollbar's clearance, not inter-row spacing. */
@@ -56,6 +57,12 @@ def columns(st, widths, *, ai=False, full=True):
         }}
         {scope} [class*="st-key-executive_hierarchy_branch_"]::before,
         {scope} [class*="st-key-income_charity_branch_"]::before {{ left: 0; }}
+        {scope} [class*="st-key-executive_ai_"] button {{
+            min-width: 2.5rem !important; white-space: nowrap !important;
+        }}
+        {scope} [class*="st-key-executive_ai_"] button p {{
+            white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important;
+        }}
         {scope} [class*="st-key-executive_group_"] button p,
         {scope} [class*="st-key-executive_category_"] button p,
         {scope} [class*="st-key-executive_subcategory_"] button p,
@@ -68,7 +75,10 @@ def columns(st, widths, *, ai=False, full=True):
     key = f'analytical_row_{state["scope"]}_{state["index"]}'
     state["index"] += 1
     selector = f'.st-key-{key}'
-    template = " ".join([f"calc({expressions[0]} + 2 * {label} - {original_label})"] + expressions[1:])
+    ai_track = state.get("ai_track")
+    ai_clearance = f" + max(0px, calc(2.5rem - {ai_track}))" if ai_track else ""
+    nested_ai = f"minmax(2.5rem, {ai_track})" if ai_track else f"calc({expressions[0]} - {original_label} - 16px)"
+    template = " ".join([f"calc({expressions[0]} + 2 * {label} - {original_label}{ai_clearance})"] + expressions[1:])
     st.markdown(f"""<style>
     {selector} > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] {{
         display: grid !important; grid-template-columns: {template};
@@ -76,7 +86,7 @@ def columns(st, widths, *, ai=False, full=True):
     }}
     {selector} > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{ width: auto !important; min-width: 0 !important; }}
     {selector} > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child [data-testid="stHorizontalBlock"] {{
-        display: grid !important; grid-template-columns: calc(2 * {label}) calc({expressions[0]} - {original_label} - 16px);
+        display: grid !important; grid-template-columns: calc(2 * {label}) {nested_ai};
         column-gap: 16px !important;
     }}
     {selector} > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {{

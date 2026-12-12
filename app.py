@@ -5476,7 +5476,7 @@ if page == "Import":
         if statement_already_imported(statement_hash):
             completed_message = st.session_state.get("completed_statement_import_message", {})
             if completed_message.get("hash") == statement_hash:
-                st.success(completed_message["message"])
+                getattr(st, completed_message.get("level", "warning"))(completed_message["message"])
             from safra_duplicate_preview import is_existing_safra, render_preview
             if is_existing_safra(statement_hash):
                 render_preview(st, file_bytes, uploaded_statement.name, accounts, parse_statement)
@@ -5778,10 +5778,11 @@ if page == "Import":
                         )
                     else:
                         message = "Statement imported successfully. No new transactions were added; statement account sections were recorded."
-                    st.session_state["completed_statement_import_message"] = {
-                        "hash": statement_hash, "message": message,
-                    }
-                    preview_message.success(message)
+                    from import_feedback import committed_receipt
+                    receipt = committed_receipt(import_db, statement_hash, message,
+                        expected_sections=len(classified.attrs.get("safra_sections") or classified.attrs.get("revolut_sections") or ()))
+                    st.session_state["completed_statement_import_message"] = receipt
+                    getattr(preview_message, receipt["level"])(receipt["message"])
                     if skipped_duplicates:
                         st.info(f"Skipped {skipped_duplicates} duplicate transaction line(s).")
                     for reader in (get_import_history, get_import_transaction_audit,

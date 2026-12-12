@@ -155,7 +155,8 @@ def completed_history(db, history):
                   & result.opening_balance.notna() & result.closing_balance.notna()
                   & result.opening_balance.eq(result.closing_balance))
     result = result[~zero | valid_zero | result.statement_hash.isin(balance_only)].copy()
-    result['duplicate_status'] = 'Imported'
+    from import_feedback import display_status
+    result['duplicate_status'] = result.apply(lambda row: display_status(row, row['statement_hash'] in balance_only)[0], axis=1)
     return result
 
 

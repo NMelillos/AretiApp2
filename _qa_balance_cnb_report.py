@@ -153,12 +153,11 @@ class ReportTests(CompletionTests):
     def test_third_report_hides_balance_entry_and_never_reads_compact_snapshot(self):
         from streamlit.testing.v1 import AppTest
         app=AppTest.from_file('app.py',default_timeout=45)
-        app.session_state['third_report_authenticated']=True
-        app.session_state['third_report_user']='Synthetic report operator'
+        from _qa_auth01_support import authenticated_app
         app.session_state['third_latest_balances_open']=True
         app.query_params['page']='TB & NF Family Office Report'
         before=self.snapshot()
-        with patch('latest_balances_compact.snapshot',side_effect=AssertionError('Hidden THIRD balance view must not be read')) as reader:
+        with authenticated_app(app,'third'), patch('latest_balances_compact.snapshot',side_effect=AssertionError('Hidden THIRD balance view must not be read')) as reader:
             app.run()
             reader.assert_not_called()
         self.assertFalse(app.exception,[e.message for e in app.exception])
@@ -188,7 +187,9 @@ class SmokeTests(CompletionTests):
         for page in ('Setup','Reports','Corrections','Balances','Pending Review','Import History'):
             with self.subTest(page=page):
                 app=AppTest.from_file('app.py',default_timeout=45)
-                app.session_state['authenticated']=True;app.session_state['login_user']='Areti'
+                from _qa_auth01_support import authenticated_app
+                with authenticated_app(app):
+                    pass
                 app.query_params['page']=page
                 before=self.snapshot();app.run()
                 self.assertFalse(app.exception,[e.message for e in app.exception]);self.assertFalse(app.error,[e.value for e in app.error])

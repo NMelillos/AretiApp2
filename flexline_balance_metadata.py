@@ -155,10 +155,20 @@ def verified_closing_record(conn,row):
         when=datetime.fromisoformat(str(row['period_end'])).date().isoformat()
         confirmed=datetime.fromisoformat(note['confirmed_at'])
         if not (note['action']==ACTION and note['actor'] and confirmed.tzinfo and note['source_hash']==row['balance_statement_hash']
-                and note['setup_id']==row['account_id'] and note['transaction_changes']==0 and note['statement_date']==when
+                and isinstance(note['setup_id'],int) and not isinstance(note['setup_id'],bool) and note['setup_id']>0
+                and note['transaction_changes']==0 and note['statement_date']==when
                 and Decimal(note['new_balance'])==closing and closing.is_finite() and closing<=0
                 and row['transaction_count']==row['source_rows']==0):return False
-        cur=conn.cursor();cur.execute('SELECT COUNT(*) FROM classified_transactions WHERE statement_hash=?',(row['balance_statement_hash'],))
+        # Setup replacement changes its surrogate ID, not this source-proven
+        # facility. Retain the historical audit ID and prove that the complete
+        # current identity is unique; never follow an account-number-only alias.
+        cur=conn.cursor()
+        cur.execute('SELECT id,account_name,bank,account_number,currency FROM account_list WHERE currency=?',('USD',))
+        matches=[a for a in cur.fetchall() if compact(a[1])=='WOKINGWAYLLC'
+                 and compact(a[2])=='FIFTHTHIRDEXCOMERICA' and compact(a[3])==SETUP_ACCOUNT and a[4]=='USD']
+        if len(matches)!=1 or matches[0][0]!=row['account_id']:
+            return False
+        cur.execute('SELECT COUNT(*) FROM classified_transactions WHERE statement_hash=?',(row['balance_statement_hash'],))
         return cur.fetchone()[0]==0
     except (ValueError,TypeError,KeyError,ArithmeticError):return False
 

@@ -4,8 +4,6 @@ import os
 
 import streamlit as st
 
-from persistent_login import begin_sign_in, forget_session, restore_session
-
 
 DEFAULT_USERNAME = "Areti"
 DEFAULT_PASSWORD_SALT = "aretiapp-login-v1"
@@ -136,7 +134,6 @@ def get_third_report_user():
 def sign_out():
     for key in ["authenticated", "login_user", "login_error", "login_username", "login_password"]:
         st.session_state.pop(key, None)
-    forget_session(st, "main")
 
 
 def sign_out_third_report():
@@ -148,11 +145,10 @@ def sign_out_third_report():
         "third_report_password",
     ]:
         st.session_state.pop(key, None)
-    forget_session(st, "third")
 
 
 def require_third_report_login():
-    if restore_session(st, "third", DEFAULT_PASSWORD_SALT, lambda user: _specific_username_matches(user, os.getenv("THIRD_REPORT_USERNAME", ""))):
+    if st.session_state.get("third_report_authenticated"):
         return
 
     configured_username = os.getenv("THIRD_REPORT_USERNAME", "").strip()
@@ -261,7 +257,6 @@ def require_third_report_login():
             "THIRD_REPORT_PASSWORD_HASH",
             "THIRD_REPORT_PASSWORD_SALT",
         ):
-            begin_sign_in(st, "third", str(username).strip(), DEFAULT_PASSWORD_SALT)
             st.session_state["third_report_authenticated"] = True
             st.session_state["third_report_user"] = str(username).strip()
             st.session_state.pop("third_report_error", None)
@@ -277,7 +272,7 @@ def require_third_report_login():
 
 
 def require_login():
-    if restore_session(st, "main", DEFAULT_PASSWORD_SALT, _username_matches):
+    if st.session_state.get("authenticated"):
         return
 
     st.markdown(
@@ -381,7 +376,6 @@ def require_login():
 
     if submitted:
         if credentials_are_valid(username, password):
-            begin_sign_in(st, "main", str(username).strip() or DEFAULT_USERNAME, DEFAULT_PASSWORD_SALT)
             st.session_state["authenticated"] = True
             st.session_state["login_user"] = str(username).strip() or DEFAULT_USERNAME
             st.session_state.pop("login_error", None)

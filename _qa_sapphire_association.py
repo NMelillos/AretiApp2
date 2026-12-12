@@ -123,9 +123,7 @@ class AssociationTests(CompletionTests):
         self.assertTrue(any('Prepared 5 transactions' in e.value for e in app.success))
         self.assertTrue(any(b.label=='Import statement' for b in app.button))
         self.assertEqual(frozen,self.snapshot())
-        from _qa_auth01_support import authenticated_app
-        with patch.dict(os.environ, {'LOGIN_USERNAME':'Another reviewer'}), authenticated_app(app):
-            self.run_app(app)
+        app.session_state['login_user']='Another reviewer';self.run_app(app)
         self.assertFalse(any(b.label=='Import statement' for b in app.button))
         self.assertEqual(frozen,self.snapshot())
 

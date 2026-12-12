@@ -44,9 +44,8 @@ class CompletionTests(unittest.TestCase):
 
     def app(self):
         app = AppTest.from_file(os.environ.get('ARETI_UI_APP','app.py'), default_timeout=45)
-        from _qa_auth01_support import authenticated_app
-        with authenticated_app(app):
-            pass
+        app.session_state['authenticated'] = True
+        app.session_state['login_user'] = 'Synthetic reviewer'
         app.query_params['page'] = 'Import'
         return app
 

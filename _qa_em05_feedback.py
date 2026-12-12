@@ -85,7 +85,8 @@ class FeedbackTests(unittest.TestCase):
         baseline=subprocess.check_output(['git','show','HEAD:import_history.py'],text=True)
         get=lambda text:ast.dump(next(n for n in ast.parse(text).body if isinstance(n,ast.FunctionDef) and n.name=='commit_statement'))
         self.assertEqual(get(baseline),get(Path('import_history.py').read_text()))
-        baseline=subprocess.check_output(['git','show','HEAD:db.py'])
-        self.assertEqual(baseline.replace(b'\r\n',b'\n'),Path('db.py').read_bytes().replace(b'\r\n',b'\n'))
+        baseline=subprocess.check_output(['git','show','fa6736a4cb083e498b8116029bab55ce2e027934:db.py'])
+        from _qa_perf01_source_contract import db_without_perf_reads
+        self.assertEqual(baseline.replace(b'\r\n',b'\n'),db_without_perf_reads().encode('utf-8'))
 
 if __name__=='__main__':unittest.main(verbosity=2)

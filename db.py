@@ -285,6 +285,17 @@ def init_db():
             return
         conn.rollback()
     cur = conn.cursor()
+    # Metadata is a snapshot of this initialisation only, never financial data.
+    # Existing schemas need one metadata read per table rather than per column.
+    column_sets = {}
+
+    def ensure_column(table_name, column_name, definition):
+        if table_name not in column_sets:
+            column_sets[table_name] = _table_columns(cur, table_name)
+        if column_name not in column_sets[table_name]:
+            # Keep the existing authoritative missing-column check/DDL unchanged.
+            _ensure_column(cur, table_name, column_name, definition)
+            column_sets[table_name].add(column_name)
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS category_list (
@@ -408,7 +419,7 @@ def init_db():
         "duplicate_attempts": "INTEGER DEFAULT 0",
         "last_duplicate_at": "TEXT",
     }.items():
-        _ensure_column(cur, "statement_imports", column_name, definition)
+        ensure_column("statement_imports", column_name, definition)
 
     for column_name, definition in {
         "statement_hash": "TEXT",
@@ -432,15 +443,15 @@ def init_db():
         "split_allocation_index": "INTEGER",
         "split_original_amount": "REAL",
     }.items():
-        _ensure_column(cur, "classified_transactions", column_name, definition)
+        ensure_column("classified_transactions", column_name, definition)
 
     for column_name, definition in {
         "original_description": "TEXT",
         "subcategory": "TEXT DEFAULT ''",
     }.items():
-        _ensure_column(cur, "transaction_memory", column_name, definition)
+        ensure_column("transaction_memory", column_name, definition)
 
-    _ensure_column(cur, "category_list", "report_group", "TEXT DEFAULT ''")
+    ensure_column("category_list", "report_group", "TEXT DEFAULT ''")
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS report_delivery_log (
@@ -461,8 +472,8 @@ def init_db():
             updated_at TEXT
         )
     """)
-    _ensure_column(cur, "report_group_settings", "third_link_visible", "INTEGER DEFAULT 0")
-    _ensure_column(cur, "report_group_settings", "ai_prompt", "TEXT DEFAULT ''")
+    ensure_column("report_group_settings", "third_link_visible", "INTEGER DEFAULT 0")
+    ensure_column("report_group_settings", "ai_prompt", "TEXT DEFAULT ''")
 
     cur.execute("""
         CREATE TABLE IF NOT EXISTS app_settings (
@@ -2857,9 +2868,12 @@ def get_dashboard_counts():
             "memory": ("SELECT COUNT(*) FROM transaction_memory", []),
             "statements": ("SELECT COUNT(*) FROM statement_imports", []),
         }
-        for key, (query, params) in queries.items():
-            cur.execute(query, params)
-            counts[key] = int(cur.fetchone()[0])
+        # One read snapshot/round trip; predicates and each count stay identical.
+        keys = list(queries)
+        selections = [f"({query.strip()}) AS {key}" for key, (query, _) in queries.items()]
+        parameters = [value for _, params in queries.values() for value in params]
+        cur.execute("SELECT " + ", ".join(selections), parameters)
+        counts = {key: int(value) for key, value in zip(keys, cur.fetchone())}
     finally:
         conn.close()
     return counts

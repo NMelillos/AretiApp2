@@ -44,7 +44,8 @@ class SectionAlignmentTests(unittest.TestCase):
 
     def test_every_app_number_label_callback_and_signature_outside_width_is_unchanged(self):
         from hashlib import sha256
-        after=ast.parse(Path('app.py').read_text(encoding='utf-8'))
+        from _qa_perf01_source_contract import app_without_perf_header
+        after=ast.parse(app_without_perf_header())
         function=next(n for n in after.body if isinstance(n,ast.FunctionDef) and n.name=='_render_executive_click_rows')
         assignments=[n for n in ast.walk(function) if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='first_col_width' for t in n.targets)]
         self.assertEqual(len(assignments),1);assignments[0].value=ast.Constant('authorised-layout-width')

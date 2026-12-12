@@ -2641,12 +2641,14 @@ def render_app_header():
 
 def render_status_bar():
     try:
-        counts = get_dashboard_counts()
-        # The header and Pending Review use the same fresh population on this
-        # rerun, rather than two independently aged cache entries.
+        # Read fresh counters in one round trip; no financial-count cache to age.
+        counts = _db_get_dashboard_counts()
         global _pending_run_snapshot
-        _pending_run_snapshot = _db_get_pending_transactions()
-        counts = dict(counts, pending=len(_pending_run_snapshot))
+        selected_page = st.session_state.get("main_navigation", st.query_params.get("page"))
+        if selected_page == "Pending Review":
+            # Only this page needs rows; its header shares the same fresh snapshot.
+            _pending_run_snapshot = _db_get_pending_transactions()
+            counts = dict(counts, pending=len(_pending_run_snapshot))
     except Exception as exc:
         st.warning(f"Dashboard counts are temporarily unavailable: {exc}")
         return

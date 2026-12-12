@@ -1,40 +1,69 @@
 # AretiApp cosmetic batch - 12 December 2026
 
-BRANCH: codex/areti-cosmetic-20261212
-BASELINE: live main f0db492062783996cd0fe237837d62a13b506378.
+BRANCH: `codex/areti-cosmetic-20261212`
+BASELINE: live main `f0db492062783996cd0fe237837d62a13b506378`.
 
-Fresh baseline: 150 executed unittest methods, 145 PASS / 5 existing FAIL; standalone scripts 3 PASS / 4 FAIL. This matrix loads the complete _qa_em05_feedback module, which repeats 11 existing CompletionTests methods including one already-failing AST guard. Batch 1 loaded only FeedbackTests. Counts therefore include that duplicate and are compared consistently within this batch.
-The unchanged failures are historical Import-UI AST guards (LatestFlows twice, CompletionTests, ButtonTests, and repeated CompletionTests); standalone failures are stale LatestBalances Mock, CNB TEMP-drive guard, Revolut protected-source hash, and Analytical protected-app hash. No baseline guard was weakened.
-Supervisor clarified: unchanged baseline failures are allowed; every new failure blocks release. QA uses the existing clean environment/network/DB isolation guard and disposable local fixtures. Private evidence is outside Git at the chat workspace areti-cosmetic-20261212/results.
+BASELINE TESTS: **145 PASS / 5 FAIL**, 150 executed unittest methods.
+FINAL TESTS: **154 PASS / 5 unchanged FAIL**, 159 executed unittest methods.
+Standalone scripts: unchanged **3 PASS / 4 FAIL**.
+New cosmetic tests: **9 PASS**. Existing EM-04/09/10: **9 PASS**.
+Automatic comparison: **no new regressions**. Syntax checks for all five changed Python files and diff checks passed.
 
-| Item | Status | Attempts | Files | Tests | Commit |
+The supervisor explicitly allowed unchanged baseline failures and prohibited every new failure. This fresh matrix loads the complete `_qa_em05_feedback` module, repeating eleven existing CompletionTests methods including one already-failing AST guard. Batch 1 loaded only FeedbackTests. The additional repeated legacy failure is not a new product regression; baseline and final counts use the same loader and include repetitions.
+
+| Item | Status | Attempts | Application file | New tests | Commit |
 | --- | --- | --- | --- | --- | --- |
-| C-01 | DONE | 1 | latest_import_balances.py | _qa_c01_verification_colour.py (3 PASS) | b250911 |
-| C-02 | DONE | 1 | analytical_layout.py | _qa_c02_income_label_width.py (3 PASS) | C-02 commit |
-| C-03 | Pending | 0 | | | |
+| C-01 | DONE | 1 | latest_import_balances.py | 3 in _qa_c01_verification_colour.py | b250911 |
+| C-02 | DONE, local rendered geometry verified | 1 | analytical_layout.py | 3 in _qa_c02_income_label_width.py | 71c3961 |
+| C-03 | DONE | 1 | latest_import_balances.py | 3 in _qa_c03_incomplete_summary.py | HEAD (C-03 commit) |
 
-## C-01 diagnosis before implementation
-- latest_import_balances.print_document lines579-580 colours the Status cell and unavailable financial cells only when row Status is NO IMPORT/INCOMPLETE.
-- The separate Verification column can contain those exact missing labels but is outside that predicate; screen_document preserves its cell attributes.
-- Extend only that presentation predicate for exact Verification values NO IMPORT and INCOMPLETE; other verification values keep existing colours.
-- Compact has nine existing columns and no Verification field. Characterise its unchanged output; do not invent columns or labels.
+## C-01 diagnosis and verification
+- `print_document` coloured Status and unavailable financial cells, but omitted exact missing labels in the separate Verification column; screen rendering preserves those cell attributes.
+- Before the edit, preservation characterisations passed and both NO IMPORT and INCOMPLETE Verification labels reproduced the missing red class.
+- One presentation predicate now gives those exact Verification values the existing red attention class. Other verification values keep their existing colour.
+- Compact has nine existing columns and no Verification field. Tests verify unchanged compact output, columns, eligibility-dependent values, totals and inputs; no column or label was added.
+- Three new tests passed. Per-item full gate: 148 PASS / 5 unchanged FAIL, plus the same standalone results.
 
-DATA SAFETY: data/schema/Setup/authentication/environment changes NO. Natalia/Tengri/Eurasian/Trend logic unchanged. No publication or deployment yet.
+## C-02 diagnosis and verification
+- `analytical_layout.columns` gave Reporting Groups boxes a width of 2*label, category boxes 1.5*label and subcategories label-width.
+- Top-level `executive_income_charity_N` boxes lacked the matching group-width rule, so they filled the wider first track and extended into reserved AI space.
+- The full-Analytical selector now shares the existing group-width block. Explicit category/subcategory exclusions retain their widths; reduced mode is unchanged.
+- Both Executive Summary and TB & NF routes call the shared renderer. App, reporting and balance-section bytes are protected and unchanged; EM-09 minimum AI width/nowrap and EM-10 numeric grid are retained.
+- Three new tests and EM-09/10 passed. Per-item full gate: 151 PASS / 5 unchanged FAIL, plus unchanged standalone results.
 
-C-01 pre-change harness correction: compact eligibility already depends on Verification. Compare each unchanged input before/after presentation rather than incorrectly expecting identical compact financial output across different verification inputs. No application behavior changed. Exact missing Verification colour defect reproduced for both labels.
+Local browser proof uses synthetic DOM fixtures with the actual emitted production CSS, not production business data. Chrome measured both report layouts at 1000px and 1400px: original Income label 256px; corrected Income label 200px, equal to Reporting Groups 200px. All corresponding numeric-column x deltas were zero; numeric positions before/after were unchanged; Income had no AI control. Four geometry cases passed. This is local rendered-CSS acceptance, not live financial UAT.
 
-C-01 attempt 1: extended only the exact Verification label predicate. Characterisation passed before edit; both missing labels reproduced. Full baseline plus new tests gate pending.
+## C-03 diagnosis and verification
+- `screen_document` replaces the initial Grand Total summary when report rows are supplied.
+- Its replacement coloured NOT AVAILABLE only when the NO IMPORT count was nonzero. An INCOMPLETE-only excluded set had count zero and lost the red span.
+- One display condition now recognises either exact missing Status among the unchanged excluded rows. Counts, notes, value selection, totals and eligibility are unchanged.
+- Characterisations for NO IMPORT, available totals, existing print/compact handling and unrelated unavailable causes passed before editing. The missing sticky colour reproduced for one and multiple INCOMPLETE accounts.
+- Three new tests passed. This item's full gate is the final cumulative gate: 154 PASS / 5 unchanged FAIL, with no new regression. No separate identical broad rerun was performed.
 
-C-01 final gate: 153 executed methods, 148 PASS / 5 unchanged legacy FAIL; standalone 3 PASS / 4 unchanged FAIL. New colour/preservation tests 3 PASS. Automatic baseline comparison: no new regression. One application predicate changed; other Verification values and compact output preserved.
+## Baseline failures retained
 
-## C-02 diagnosis before implementation
-- analytical_layout.columns gives executive_group_ boxes width 2*label, category boxes 1.5*label and subcategories label-width.
-- The top-level executive_income_charity_N boxes have no matching width rule, so they fill the wider first track and extend into reserved AI space.
-- Add only that top-level selector to the existing full-Analytical group-width rule, explicitly excluding income category/subcategory boxes; leave reduced mode unchanged.
-- Both Executive Summary and TB & NF report routes call the same Income/Charity renderer and layout. The app/reporting/section modules are hash-protected; no numbers, labels, callbacks or calculations change.
+Five executed unittest failures remain the same:
+- Latest Balance Flows: inherited BalanceTests and FlowDisplayTests `test_only_import_ui_branch_changed` (two failures).
+- Post Import Message: CompletionTests `test_only_import_ui_branch_changed`.
+- Import Button State: ButtonTests `test_only_import_ui_branch_changed`.
+- The complete EM-05 feedback module repeats the same CompletionTests failure once.
 
-C-02 pre-change test construction: corrected escaped newline literals in the new test file and syntax-checked it. No application behavior had changed.
+Four standalone failures remain unchanged: Latest Import Balances stale Mock expander; CNB import TEMP-drive-E guard; Revolut Business protected-source hash guard; Analytical Widths protected-app hash guard. Their blocked later coverage is not claimed passed. Standalone PASS: Memory Subcategory, Income/Charity, Report Formatting. No existing guard was weakened.
 
-C-02 attempt 1: full-Analytical top-level Income/Charity selector added to the existing group-width block. Category/subcategory selectors excluded; reduced mode, AI reserve, monetary tracks and all app/reporting bytes remain unchanged. Two characterisations passed and missing width rule reproduced before edit.
+Existing Sapphire, CNB, Fifth Third, memory, identity, duplicate and report tests retained their baseline outcomes. The three original CNB files still satisfy the eighteen-row contract. Private originals were not copied into Git.
 
-C-02 final gate: 156 executed methods, 151 PASS / 5 unchanged FAIL; standalone 3 PASS / 4 unchanged FAIL; automatic comparison has no new regression. New C-02 tests3 PASS; EM-09/10 all5 PASS. Local Chrome fixtures using emitted production CSS independently measured both report layouts at1000/1400px: original Income label256px, corrected200px equal to group200px; all numeric x deltas0, before/after numeric x deltas0, no Income AI button. Category/subcategory and reduced mode preserved. This is local synthetic rendered CSS evidence, not production business UAT. Browser reset/timeout resolved by reconnecting to the already-created tab; no product variant. Temporary tab/server closed. Private geometry receipt: results/c02-browser-geometry.json.
+## Attempts and evidence
+
+Each application item used one implementation attempt. New test construction issues were corrected before behavior edits: C-01 compact comparisons now preserve each distinct verification-dependent input; C-02 newline escaping was syntax-checked. An initial browser reset/timeout was resolved by reconnecting to the already-created local fixture tab, without an application variant. The temporary browser tab and local-only static server were closed.
+
+Private QA matrices/logs and browser proof are retained in the chat workspace `areti-cosmetic-20261212/results/`: baseline.json, c01_gate-comparison.json, c02_gate-comparison.json, final_gate-comparison.json and c02-browser-geometry.json. Each item was characterised and reproduced before its targeted edit; its full baseline gate completed before the next item started.
+
+## Safety and release boundary
+
+Only two product modules changed: two HTML colour predicates in latest_import_balances.py and the scoped full-Analytical selector in analytical_layout.py. Three new test files and this report complete the batch. No existing signatures, functions, columns, labels or calculations were deleted or renamed.
+
+DATA SAFETY: production financial data modified NO | imports NO | SQL writes NO | schema changes NO | Setup changes NO | authentication changes NO | environment/configuration changes NO | reviewed/SPLIT touched NO. QA used the existing network/database isolation guard and disposable local fixtures only. Old work and Sapphire evidence were not written.
+
+Natalia, Tengri, incomplete Eurasian totals and Trend items remain untouched. App, DB persistence, parsers, classification, financial conversion, reporting calculations and render.yaml have no batch diff.
+
+Release is authorised after this clean comparison: publish the feature branch, fast-forward main to its exact HEAD, and monitor the resulting automatic deploy. Preflight confirmed main/live f0db492 and Auto-Deploy ON. Do not change that setting or trigger another deploy. Actual post-publication SHA, deploy ID/time, live/build identity and HTTP/health results will be recorded outside Git in the chat workspace `areti-cosmetic-20261212/deployment-receipt.json`; this pre-publication report alone does not claim LIVE status.

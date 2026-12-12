@@ -714,7 +714,7 @@ body.balances-screen td:nth-child(1),body.balances-screen td:nth-child(2),body.b
         label='Grand Total (available balances only)'
         note=f'Excludes {missing} accounts with no current imported balance.'
         if other:note+=f' Also excludes {other} accounts without eligible USD balances.'
-        summary='<div class="grand-summary">'+label+': '+('<span class="status-attention">'+value+'</span>' if value=='NOT AVAILABLE' and missing else value)+'<br><span style="font-weight:normal">'+note+'</span></div>'
+        summary='<div class="grand-summary">'+label+': '+('<span class="status-attention">'+value+'</span>' if value=='NOT AVAILABLE' and any(row.get('Status') in ('NO IMPORT','INCOMPLETE') for row in excluded) else value)+'<br><span style="font-weight:normal">'+note+'</span></div>'
         document=re.sub(r'>Grand Total</th><td([^>]*)>.*?</td>',lambda match:'>'+label+'</th><td'+(match[1].replace(' class="status-attention"','') if value!='NOT AVAILABLE' else match[1])+'>'+value+'</td>',document)
         document=re.sub(r'<tr><td colspan="16">Grand Total withheld:.*?</td></tr>','',document)
     def heading(match):

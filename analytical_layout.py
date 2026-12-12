@@ -41,12 +41,13 @@ def columns(st, widths, *, ai=False, full=True):
         state["original_label"] = original_label
         state["ai_track"] = f"calc({first} - {original_label} - 16px)" if ai or full else None
         state["ready"] = True
+        income_label = f', {scope} [class*="st-key-executive_income_charity_"]:not([class*="st-key-executive_income_charity_category_"]):not([class*="st-key-executive_income_charity_subcategory_"])' if full else ''
         st.markdown(f"""<style>
         /* Reserve the horizontal scrollbar's clearance, not inter-row spacing. */
         {scope} {{ container-type: inline-size; overflow-x: auto; max-width: {'none' if full else '1120px'}; padding-bottom: 18px; }}
         {scope} [data-testid="stElementContainer"]:has(style) {{ display: none; }}
         {scope} [data-testid="stElementContainer"]:has(.drill-inline-context) {{ display: none; }}
-        {scope} [class*="st-key-executive_group_"] {{ width: calc(2 * {label}) !important; }}
+        {scope} [class*="st-key-executive_group_"]{income_label} {{ width: calc(2 * {label}) !important; }}
         {scope} [class*="st-key-executive_category_"],
         {scope} [class*="st-key-executive_income_charity_category_"] {{
             width: calc(1.5 * {label}) !important; position: relative; left: calc(0.5 * {label}); align-self: flex-start !important;

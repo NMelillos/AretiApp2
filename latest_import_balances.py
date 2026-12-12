@@ -577,7 +577,7 @@ def print_document(rows, total, warnings, generated_at=None):
     for row in rows:
         body_parts.append('<tr>' + ''.join(
             f'<td class="status-attention" title="{escape(str(row[column]),quote=True)}">{cell(row[column])}</td>'
-            if row['Status'] in ('NO IMPORT','INCOMPLETE') and (column=='Status' or str(row[column])=='NOT AVAILABLE')
+            if (column=='Verification' and row[column] in ('NO IMPORT','INCOMPLETE')) or (row['Status'] in ('NO IMPORT','INCOMPLETE') and (column=='Status' or str(row[column])=='NOT AVAILABLE'))
             else f'<td class="{"fresh" if fresh_closing(row[column], generated_at) else "stale"}">{cell(row[column])}</td>'
             if column == 'Statement end date'
             else f'<td title="{escape(str(row[column]),quote=True)}"' + (' style="color:#000000"' if column in ('Transaction Import Date', 'Balance Import Date') else '') + f'>{cell(row[column], row["Currency"] if column in ("Opening balance", "Closing balance", "Credits / money in", "Debits / money out") else "USD")}</td>' for column in COLUMNS) + '</tr>')

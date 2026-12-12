@@ -1,0 +1,28 @@
+# AretiApp cosmetic batch - 12 December 2026
+
+BRANCH: codex/areti-cosmetic-20261212
+BASELINE: live main f0db492062783996cd0fe237837d62a13b506378.
+
+Fresh baseline: 150 executed unittest methods, 145 PASS / 5 existing FAIL; standalone scripts 3 PASS / 4 FAIL. This matrix loads the complete _qa_em05_feedback module, which repeats 11 existing CompletionTests methods including one already-failing AST guard. Batch 1 loaded only FeedbackTests. Counts therefore include that duplicate and are compared consistently within this batch.
+The unchanged failures are historical Import-UI AST guards (LatestFlows twice, CompletionTests, ButtonTests, and repeated CompletionTests); standalone failures are stale LatestBalances Mock, CNB TEMP-drive guard, Revolut protected-source hash, and Analytical protected-app hash. No baseline guard was weakened.
+Supervisor clarified: unchanged baseline failures are allowed; every new failure blocks release. QA uses the existing clean environment/network/DB isolation guard and disposable local fixtures. Private evidence is outside Git at the chat workspace areti-cosmetic-20261212/results.
+
+| Item | Status | Attempts | Files | Tests | Commit |
+| --- | --- | --- | --- | --- | --- |
+| C-01 | DONE | 1 | latest_import_balances.py | _qa_c01_verification_colour.py (3 PASS) | C-01 commit |
+| C-02 | Pending | 0 | | | |
+| C-03 | Pending | 0 | | | |
+
+## C-01 diagnosis before implementation
+- latest_import_balances.print_document lines579-580 colours the Status cell and unavailable financial cells only when row Status is NO IMPORT/INCOMPLETE.
+- The separate Verification column can contain those exact missing labels but is outside that predicate; screen_document preserves its cell attributes.
+- Extend only that presentation predicate for exact Verification values NO IMPORT and INCOMPLETE; other verification values keep existing colours.
+- Compact has nine existing columns and no Verification field. Characterise its unchanged output; do not invent columns or labels.
+
+DATA SAFETY: data/schema/Setup/authentication/environment changes NO. Natalia/Tengri/Eurasian/Trend logic unchanged. No publication or deployment yet.
+
+C-01 pre-change harness correction: compact eligibility already depends on Verification. Compare each unchanged input before/after presentation rather than incorrectly expecting identical compact financial output across different verification inputs. No application behavior changed. Exact missing Verification colour defect reproduced for both labels.
+
+C-01 attempt 1: extended only the exact Verification label predicate. Characterisation passed before edit; both missing labels reproduced. Full baseline plus new tests gate pending.
+
+C-01 final gate: 153 executed methods, 148 PASS / 5 unchanged legacy FAIL; standalone 3 PASS / 4 unchanged FAIL. New colour/preservation tests 3 PASS. Automatic baseline comparison: no new regression. One application predicate changed; other Verification values and compact output preserved.
